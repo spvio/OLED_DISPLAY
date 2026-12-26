@@ -1,0 +1,2 @@
+1. oled needs a delay: 
+-turn on vdd wait 1ms
