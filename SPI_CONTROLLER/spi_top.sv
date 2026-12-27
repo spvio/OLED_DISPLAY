@@ -22,9 +22,6 @@ module spi_top(
         .oled_vdd, .oled_vbat, .oled_res, .init_done, .delay_done()
     );
 
-    // Switch owners after the last falling edge of the display-on command.
-    assign oled_dc = init_done ? pixel_dc : init_dc;
-    assign pixel_shift_en = init_done && shift_en;
 
     spi master(
         .clk, .rst,
@@ -33,4 +30,7 @@ module spi_top(
         .oled_sclk, .oled_sdin, .shift_en,
         .oled_dc(), .oled_res(), .oled_vbat()
     );
+    
+    assign oled_dc = init_done ? pixel_dc : init_dc;
+    assign pixel_shift_en = init_done && shift_en;
 endmodule
