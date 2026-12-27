@@ -44,7 +44,6 @@ module spi(
         else begin
             case(state)
                 sync: begin
-                    // Set up bit 7 before the first rising edge.
                     oled_sdin <= data;
                     if(counter_hold != clk_div - 1) counter_hold <= counter_hold + 1;
                     else begin
@@ -54,8 +53,8 @@ module spi(
                 end
 
                 hold: begin
-                    // Init shifts on the falling edge. Load its new bit one clk later.
                     if(counter_hold == clk_div) oled_sdin <= data;
+
                     if(counter_hold != 2 * clk_div - 1) counter_hold <= counter_hold + 1;
                     else counter_hold <= 0;
                 end
@@ -65,3 +64,4 @@ module spi(
 
     assign shift_en = !rst && start && (state == hold) && (counter_hold == clk_div - 1);
 endmodule
+
