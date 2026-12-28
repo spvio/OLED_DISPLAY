@@ -6,6 +6,23 @@ The initialization sequence lit up the entire OLED on the ZedBoard.
 
 ![ZedBoard with the OLED lit and the red LD0 LED on](assets/zedboard-oled.jpg)
 
+## Set the startup text
+
+Edit `LINES` at the top of [generate_frame.py](oled_ram/generate_frame.py). Each line fills one 8-pixel page. You can use up to four lines of 21 printable ASCII characters each. An empty string leaves a page blank.
+
+```python
+LINES = [
+    "MAC_SRC",
+    "00:11:22:33:44:55",
+    "MAC_DST",
+    "AA:BB:CC:DD:EE:FF",
+]
+```
+
+From the project root, run `python3 oled_ram/generate_frame.py`. The script writes 512 hex bytes to `oled_ram/mem/display.mem`. Each character uses five columns plus one blank column.
+
+Rebuild the frame test with `source vivado_oled.tcl` in Vivado and program the new bitstream. If you build on Windows and edit in WSL, copy the updated project to Windows first. The Tcl script uses `display.mem` when present and falls back to `oled_ram/mem/mac_debug` otherwise.
+
 ## SPI timing
 
 The first command is `0xAE` (Display OFF). Read `oled_sdin` on the eight rising edges of `oled_sclk` marked in yellow to see `1010 1110`, most significant bit first.
@@ -19,3 +36,5 @@ The first command is `0xAE` (Display OFF). Read `oled_sdin` on the eight rising 
 - [spi_init.sv](SPI_CONTROLLER/spi_init.sv) stores the OLED initialization commands in a byte array. Its finite state machine advances to the next command on `byte_done`. After initialization, [spi_top.sv](SPI_CONTROLLER/spi_top.sv) routes the byte-complete pulse to the pixel sender as `pix_en`.
 
 - [oled_ram.sv](oled_ram/oled_ram.sv) — The OLED has four pages of 128 bytes each. Each byte represents eight vertical pixels. I chose BRAM over flip-flops so I can store the 512-byte frame and update individual bytes as the debug values change.
+
+
