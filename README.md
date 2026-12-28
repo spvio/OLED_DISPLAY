@@ -23,6 +23,12 @@ From the project root, run `python3 oled_ram/generate_frame.py`. The script writ
 
 Rebuild the frame test with `source vivado_oled.tcl` in Vivado and program the new bitstream. If you build on Windows and edit in WSL, copy the updated project to Windows first. The Tcl script uses `display.mem` when present and falls back to `oled_ram/mem/mac_debug` otherwise.
 
+### Hardware result
+
+I set `LINES` to `["WOW", "THIS", "WORKS", ": )"]` and programmed the ZedBoard. The OLED displayed all four lines from BRAM.
+
+![ZedBoard OLED showing WOW, THIS, WORKS, and a smiley face on four separate lines](assets/oled-startup-text.jpg)
+
 ## Hardware and SPI clock
 
 This project targets the ZedBoard Zynq-7000 development board and its
