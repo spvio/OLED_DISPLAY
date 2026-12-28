@@ -9,7 +9,8 @@ module spi(
     output  logic oled_dc,
     output  logic oled_res,
     output  logic oled_vbat,
-    output  logic shift_en
+    output  logic shift_en,
+    output  logic pix_en
 );
     parameter clk_div = 5;
     parameter sync = 2'b01;
@@ -18,6 +19,7 @@ module spi(
     logic[1:0] state;
     logic[2:0] counter_clk;
     logic[3:0] counter_hold;
+    logic[2:0] pix_counter;
 
     always_ff@(posedge clk) begin : clk_generation
         if(rst || !start) begin
@@ -62,6 +64,13 @@ module spi(
         end
     end
 
+    always_ff@(posedge clk) begin
+        if(rst || !start) pix_counter <= 0;
+        else if(shift_en) pix_counter <= pix_counter + 1'b1;
+    end
+
+
     assign shift_en = !rst && start && (state == hold) && (counter_hold == clk_div - 1);
+    assign pix_en   = shift_en && (pix_counter == 3'd7);
 endmodule
 

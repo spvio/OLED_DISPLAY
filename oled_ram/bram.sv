@@ -1,5 +1,9 @@
 
-//initializing the frame
+/*initializing the frame
+-synchronous read_data, since spi_clk runs faster @10 MGHZ need a buffer
+
+
+*/
 module bram #(
     parameter int ADDR_WIDTH = 9,
     parameter int DATA_WIDTH = 8

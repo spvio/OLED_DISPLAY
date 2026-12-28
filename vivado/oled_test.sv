@@ -17,7 +17,7 @@ module oled_test(
     spi_top controller(
         .clk(clk), .rst(startup_reset[15]),
         .pixel_start(1'b0), .pixel_data(1'b0), .pixel_dc(1'b0),
-        .pixel_shift_en(), .init_done, .oled_sclk, .oled_sdin,
+        .pixel_shift_en(), .pix_en(), .init_done, .delay_done(), .oled_sclk, .oled_sdin,
         .oled_dc, .oled_res, .oled_vdd, .oled_vbat
     );
 endmodule
