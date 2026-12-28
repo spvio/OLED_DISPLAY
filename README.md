@@ -23,6 +23,16 @@ From the project root, run `python3 oled_ram/generate_frame.py`. The script writ
 
 Rebuild the frame test with `source vivado_oled.tcl` in Vivado and program the new bitstream. If you build on Windows and edit in WSL, copy the updated project to Windows first. The Tcl script uses `display.mem` when present and falls back to `oled_ram/mem/mac_debug` otherwise.
 
+## Hardware and SPI clock
+
+This project targets the ZedBoard Zynq-7000 development board and its
+onboard WiseChip UG-2832HSWEG04 128×32 monochrome OLED.
+
+The SPI master uses the board’s 100 MHz FPGA clock. With `clk_div = 5`,
+`oled_sclk` toggles every five system clock cycles. A full SPI clock
+period takes ten cycles (100 ns), giving 10 MHz, the maximum SPI clock
+frequency specified for the SSD1306 controller.
+
 ## SPI timing
 
 The first command is `0xAE` (Display OFF). Read `oled_sdin` on the eight rising edges of `oled_sclk` marked in yellow to see `1010 1110`, most significant bit first.
