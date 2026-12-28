@@ -29,6 +29,12 @@ The first command is `0xAE` (Display OFF). Read `oled_sdin` on the eight rising 
 
 ![Annotated SPI waveform showing the eight rising edges used to sample 0xAE](assets/IMG_1299%20%281%29.jpeg)
 
+## BRAM read timing
+
+When SPI finishes a frame byte, `new_val` pulses and `frame_counter` advances. At 805 ns, the reader requests address `1`. Two system clocks later, at 825 ns, `data_stream` changes from `0x7F` to `0x02`. The first clock is for the BRAM read and the second is for the reader’s output register. This screenshot assumes that we are in the "SEND" state the entire time. But the switch of states is validated on hardware.
+
+![Annotated BRAM waveform showing the frame counter advancing from 0 to 2 as data_stream changes from 7F to 02 to 0C](assets/bram.jpeg)
+
 ## SPI controller modules
 
 - [spi_master.sv](SPI_CONTROLLER/spi_master.sv) loads a byte and sends it MSB first on `oled_sdin`. The internal `shift_en` advances one bit on each falling edge of `oled_sclk`. On the eighth falling edge, `pix_en` signals that the byte is complete.
