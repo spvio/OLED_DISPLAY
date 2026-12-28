@@ -1,5 +1,4 @@
 // Standalone ZedBoard test: draw one 128x32 frame from the initialized BRAM.
-//DOUBLE CHECK TS TOP MODULE
 module oled_frame_test(
     input  wire clk,
     output wire init_done, // LD0 indicates the complete frame was sent.
@@ -17,14 +16,14 @@ module oled_frame_test(
 
     typedef enum logic [2:0] {WAIT_INIT, WINDOW, WAIT_RAM, WAIT_READER, LOAD, SEND, SHOW, FINISHED} state_t;
     state_t state;
-    logic [8:0] byte_index;
+    logic [2:0] command_index;
     // Horizontal addressing, columns 0..127, pages 0..3.
     localparam logic [63:0] commands = 64'h20_00_21_00_7F_22_00_03;
-    wire delay_done, pix_en, read_en;
+    wire delay_done, pix_en, read_en, frame_done;
     wire [7:0] data_stream;
     wire sending = (state == SEND);
     // A4 resumes display from GDDRAM after A5.
-    wire [7:0] pixel_data = state == WINDOW ? commands[63 - 8*byte_index[2:0] -: 8] :
+    wire [7:0] pixel_data = state == WINDOW ? commands[63 - 8*command_index -: 8] :
                             sending ? data_stream : 8'hA4;
 
     spi_top controller(
@@ -37,37 +36,32 @@ module oled_frame_test(
     oled_ram #(.INIT_FILE("mac_debug.mem")) frame(
         .clk, .rst, .delay_done, .new_val(sending && pix_en),
         .mode(2'b00), .wr_en(1'b0), .wr_addr(9'd0), .wr_data(8'd0),
-        .data_stream, .read_en
+        .data_stream, .read_en, .frame_done
     );
 
     always_ff @(posedge clk) begin
         if (rst) begin
             state <= WAIT_INIT;
-            byte_index <= 0;
+            command_index <= 0;
         end else begin
             case (state)
                 WAIT_INIT: if (delay_done) state <= WINDOW;
                 WINDOW: if (pix_en) begin
-                    if (byte_index == 7) begin
-                        byte_index <= 0;
-                        state <= LOAD;
-                    end else byte_index <= byte_index + 1'b1;
+                    if (command_index == 7) state <= LOAD;
+                    else command_index <= command_index + 1'b1;
                 end
-                // Address changes on pix_en. Allow BRAM and the reader register
-                // one clock each before loading the next byte.
-                WAIT_RAM: state <= WAIT_READER;
+
+                // After pix_en the reader has either finished or advanced its address.
+                // Allow one clock for BRAM and one for the reader's output register.
+                WAIT_RAM: begin
+                    if (frame_done) state <= SHOW;
+                    else state <= WAIT_READER;
+                end
                 WAIT_READER: state <= LOAD;
                 LOAD: if (read_en) state <= SEND;
-                SEND: if (pix_en) begin
-                    if (byte_index == 511) begin
-                        state <= SHOW;
-                    end else begin
-                        byte_index <= byte_index + 1'b1;
-                        state <= WAIT_RAM;
-                    end
-                end
+                SEND: if (pix_en) state <= WAIT_RAM;
                 SHOW: if (pix_en) state <= FINISHED;
-                FINISHED: state <= FINISHED;
+                FINISHED: state <= FINISHED;            //do nothing...
             endcase
         end
     end

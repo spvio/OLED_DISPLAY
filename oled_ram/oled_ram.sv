@@ -2,7 +2,7 @@
 //1. MAC_SRC ADDRESS DEBUG
 //2. MAC_DST ADDRESS DEBUG
 //3. TX v RX
-//4. need to keep track when addr is done reading.. have an instruction that means "end" - denote end of frame
+// A 128x32 monochrome frame contains 512 bytes, including any FF pixel bytes.
 module init_display #(
     parameter int ADDR_WIDTH = 9
 ) (
@@ -15,7 +15,8 @@ module init_display #(
     input  logic[7:0] mem_byte,
     output logic[ADDR_WIDTH-1:0] addr,
     output logic[7:0] data_stream,
-    output logic read_en
+    output logic read_en,
+    output logic frame_done
 );
 
 
@@ -25,6 +26,8 @@ parameter done                  = 2'b10;
 parameter logic [1:0] mac_debug = 2'b00;
 logic [ADDR_WIDTH-1:0] start_addr;
 logic[1:0] state;
+logic[8:0] frame_counter; // Zero-based index of the byte being sent
+assign frame_done = (state == done);
 
 // Select the base address without driving the running address twice.
 always_comb begin
@@ -39,6 +42,7 @@ always_ff@(posedge clk) begin
         addr <= start_addr;
         state <= idle;
         read_en <= 1'b0;
+        frame_counter <= '0;
     end
     else
     case(state)
@@ -49,8 +53,14 @@ always_ff@(posedge clk) begin
             data_stream <= mem_byte;
             read_en     <= 1'b1;
             if(new_val) begin
-                if(mem_byte != 8'hFF) addr <= addr + 1'b1;
-                else state <= done;
+                if(frame_counter == 9'd511) begin
+                    read_en <= 1'b0;
+                    state <= done;
+                end
+                else begin
+                    addr <= addr + 1'b1;
+                    frame_counter <= frame_counter + 1'b1;
+                end
             end
         end
 
@@ -75,7 +85,8 @@ module oled_ram #(
     input  logic [ADDR_WIDTH-1:0] wr_addr,
     input  logic [7:0] wr_data,
     output logic [7:0] data_stream,
-    output logic read_en
+    output logic read_en,
+    output logic frame_done
 );
     logic [ADDR_WIDTH-1:0] addr;
     logic [7:0] mem_byte;
@@ -86,6 +97,6 @@ module oled_ram #(
     );
 
     init_display #(.ADDR_WIDTH(ADDR_WIDTH)) reader(
-        .clk, .rst, .delay_done, .new_val, .mode, .mem_byte, .addr, .data_stream, .read_en
+        .clk, .rst, .delay_done, .new_val, .mode, .mem_byte, .addr, .data_stream, .read_en, .frame_done
     );
 endmodule
