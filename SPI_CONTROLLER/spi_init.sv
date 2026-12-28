@@ -1,6 +1,6 @@
 // ZedBoard OLED startup using the 100 MHz system clock.
 module delay(
-    input   logic shift_en,
+    input   logic byte_done,
     input   logic oled_sclk,
     input   logic rst,
     input   logic oled_rst, // External active-low reset hold
@@ -9,7 +9,7 @@ module delay(
     output  logic oled_vbat,
     output  logic delay_done,
     output  logic start,
-    output  logic data,
+    output  logic [7:0] data,
     output  logic init_done,
     input   logic clk,
     output  logic oled_res
@@ -35,7 +35,6 @@ wire [7:0] init_bytes [0:9];
 
 logic[2:0] state;
 logic[23:0] counter;
-logic[7:0] shift_register;
 logic[1:0] ss;  // Select the delay phase
 logic[3:0] byte_index;
 logic[23:0] delay_limit;
@@ -50,7 +49,6 @@ always_ff@(posedge clk) begin
         start     <= 1'b0;
         oled_res  <= 1'b1;
         oled_dc   <= 1'b0;
-        shift_register <= 0;
         byte_index    <= 0;
         delay_limit   <= 99_999;
         init_done     <= 1'b0;
@@ -68,11 +66,9 @@ always_ff@(posedge clk) begin
                             state <= led_rst;
                         end
                         1: begin // 1 ms since reset release
-                            shift_register <= off;
                             state <= c_done;
                         end
                         2: begin // Resume after VBAT stabilizes
-                            shift_register <= init_bytes[byte_index];
                             state <= init_sequence;
                         end
                     endcase
@@ -93,22 +89,12 @@ always_ff@(posedge clk) begin
 
             c_done: begin
                 start <= 1'b1;
-                if(shift_en && counter == 7) begin
-                    state <= init_sequence;
-                    shift_register <= init_bytes[byte_index];
-                    counter <= 0;
-                end
-                else if(shift_en) begin
-                    shift_register <= {shift_register[6:0], 1'b0};
-                    counter <= counter + 1;
-                end
+                if(byte_done) state <= init_sequence;
             end
 
             init_sequence: begin
                 start <= 1'b1;
-                // Load the next byte on the eighth falling edge, before SDIN updates.
-                if(shift_en && counter == 7) begin
-                    counter <= 0;
+                if(byte_done) begin
                     if(byte_index == 3) begin // F1 sent
                         start <= 1'b0;
                         oled_vbat <= 1'b0;
@@ -125,14 +111,8 @@ always_ff@(posedge clk) begin
                     end
                     else begin
                         byte_index <= byte_index + 1;
-                        shift_register <= init_bytes[byte_index + 1];
                     end
                 end
-                else if(shift_en) begin
-                    shift_register <= {shift_register[6:0], 1'b0};
-                    counter <= counter + 1;
-                end
-
             end
 
             done: delay_done <= 1'b0;
@@ -140,7 +120,7 @@ always_ff@(posedge clk) begin
     end
 end
 
-assign data = shift_register[7];
+assign data = (state == c_done) ? off : init_bytes[byte_index];
 
 //wires of constant values..
 assign init_bytes = '{

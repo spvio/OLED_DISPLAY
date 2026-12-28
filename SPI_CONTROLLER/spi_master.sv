@@ -3,13 +3,12 @@ module spi(
     input   logic start,
     input   logic clk,
     input   logic rst,
-    input   logic data,
+    input   logic [7:0] data,
     output  logic oled_sclk,
     output  logic oled_sdin,
     output  logic oled_dc,
     output  logic oled_res,
     output  logic oled_vbat,
-    output  logic shift_en,
     output  logic pix_en
 );
     parameter clk_div = 5;
@@ -18,8 +17,9 @@ module spi(
 
     logic[1:0] state;
     logic[2:0] counter_clk;
-    logic[3:0] counter_hold;
     logic[2:0] pix_counter;
+    logic[7:0] shift_register;
+    logic shift_en;
 
     always_ff@(posedge clk) begin : clk_generation
         if(rst || !start) begin
@@ -40,37 +40,28 @@ module spi(
     always_ff@(posedge clk) begin : data_send
         if(rst || !start) begin
             state <= sync;
-            counter_hold <= 0;
-            oled_sdin <= 1'b0;
+            shift_register <= 0;
+            pix_counter <= 0;
         end
         else begin
             case(state)
                 sync: begin
-                    oled_sdin <= data;
-                    if(counter_hold != clk_div - 1) counter_hold <= counter_hold + 1;
-                    else begin
-                        counter_hold <= 0;
-                        state <= hold;
-                    end
+                    // The sender presents a new byte after the previous pix_en.
+                    shift_register <= data;
+                    state <= hold;
                 end
 
-                hold: begin
-                    if(counter_hold == clk_div) oled_sdin <= data;
-
-                    if(counter_hold != 2 * clk_div - 1) counter_hold <= counter_hold + 1;
-                    else counter_hold <= 0;
+                hold: if(shift_en) begin
+                    shift_register <= {shift_register[6:0], 1'b0};
+                    pix_counter <= pix_counter + 1'b1;
+                    if(pix_en) state <= sync;
                 end
             endcase
         end
     end
 
-    always_ff@(posedge clk) begin
-        if(rst || !start) pix_counter <= 0;
-        else if(shift_en) pix_counter <= pix_counter + 1'b1;
-    end
-
-
-    assign shift_en = !rst && start && (state == hold) && (counter_hold == clk_div - 1);
+    assign oled_sdin = shift_register[7];
+    assign shift_en = !rst && start && oled_sclk && (counter_clk == clk_div - 1);
     assign pix_en   = shift_en && (pix_counter == 3'd7);
 endmodule
 

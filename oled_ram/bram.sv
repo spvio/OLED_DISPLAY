@@ -6,7 +6,8 @@
 */
 module bram #(
     parameter int ADDR_WIDTH = 9,
-    parameter int DATA_WIDTH = 8
+    parameter int DATA_WIDTH = 8,
+    parameter INIT_FILE = ""
 ) (
     input  logic                  clk,
     input  logic                  wr_en,
@@ -17,6 +18,10 @@ module bram #(
 );
     (* ram_style = "block" *)
     logic [DATA_WIDTH-1:0] mem [0:(1 << ADDR_WIDTH)-1];
+
+    if (INIT_FILE != "") begin : preload
+        initial $readmemh(INIT_FILE, mem);
+    end
 
     always_ff @(posedge clk) begin
         if (wr_en)

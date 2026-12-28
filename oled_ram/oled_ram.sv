@@ -63,7 +63,8 @@ end
 endmodule
 
 module oled_ram #(
-    parameter int ADDR_WIDTH = 9
+    parameter int ADDR_WIDTH = 9,
+    parameter INIT_FILE = ""
 ) (
     input  logic clk,
     input  logic rst,
@@ -79,7 +80,7 @@ module oled_ram #(
     logic [ADDR_WIDTH-1:0] addr;
     logic [7:0] mem_byte;
 
-    bram #(.ADDR_WIDTH(ADDR_WIDTH), .DATA_WIDTH(8)) frame_buffer(
+    bram #(.ADDR_WIDTH(ADDR_WIDTH), .DATA_WIDTH(8), .INIT_FILE(INIT_FILE)) frame_buffer(
         .clk, .wr_en, .wr_addr, .wr_data,
         .rd_addr(addr), .rd_data(mem_byte)
     );
