@@ -1,9 +1,10 @@
 module decoder(
     input   logic[3:0]  i_ascii,
-    output  logic[39:0] o_ascii,
+    output  logic[39:0] o_ascii
 );
 
-always_comb begin 
+always_comb begin
+    case (i_ascii)
         4'h0: o_ascii = 40'h3E_41_41_41_3E; 
         4'h1: o_ascii = 40'h00_42_7F_40_00;
         4'h2: o_ascii = 40'h42_61_51_49_46; 
@@ -20,15 +21,9 @@ always_comb begin
         4'hc: o_ascii = 40'h3E_41_41_41_22; 
         4'hd: o_ascii = 40'h7F_41_41_41_3E; 
         4'he: o_ascii = 40'h7F_49_49_49_41; 
-        4'hf: o_ascii = 40'h7F_09_09_09_01; 
-
-
-
+        4'hf: o_ascii = 40'h7F_09_09_09_01;
+        default: o_ascii = '0;
+    endcase
 end
 
-
-
-
-
-
-endmodule 
+endmodule
