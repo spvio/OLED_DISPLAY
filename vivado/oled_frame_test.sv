@@ -58,10 +58,10 @@ module oled_frame_test(
                     else state <= WAIT_READER;
                 end
                 WAIT_READER: state <= LOAD;
-                LOAD: if (read_en) state <= SEND;
-                SEND: if (pix_en) state <= WAIT_RAM;
+                LOAD: if (read_en) state <= WAIT;
+                WAIT: if (pix_en) state <= WAIT_RAM;
                 SHOW: if (pix_en) state <= FINISHED;
-                FINISHED: state <= FINISHED;            //do nothing...
+                SEND: state <= SEND;            //do nothing but update new frames...
             endcase
         end
     end

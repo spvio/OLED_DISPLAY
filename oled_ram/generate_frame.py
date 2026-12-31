@@ -6,9 +6,9 @@ from pathlib import Path
 #MAX you get are 4 lines
 # Each line fits 21 characters. Use "" for a blank page.
 LINES = [
-    "MAC_SRC",
+    "MAC_SRC:",
     "",
-    "MAC_DST",
+    "MAC_DST:",
     "",
 ]
 
