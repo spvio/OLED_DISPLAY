@@ -12,7 +12,7 @@ module frame_update_tb;
     localparam logic [103:0] tail = 104'hA4_213035220000_7E0909097E00;
     integer bits = 0;
     integer advances = 0;
-    always @(posedge clk) if (dut.byte_done) advances <= advances + 1;
+    always @(posedge clk) if (dut.display.controller.update_dc && dut.display.controller.byte_done && dut.display.column < 5) advances <= advances + 1;
     always @(posedge oled_sclk) begin
         // Skip startup and window commands until the first data bit.
         if (oled_dc || bits > 0) begin

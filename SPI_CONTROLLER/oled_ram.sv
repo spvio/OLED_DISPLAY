@@ -1,120 +1,66 @@
-
-//1. MAC_SRC ADDRESS DEBUG
-//2. MAC_DST ADDRESS DEBUG
-//3. TX v RX
-// A 128x32 monochrome frame contains 512 bytes, including any FF pixel bytes.
-module load_frame #(
-    parameter int ADDR_WIDTH = 9
-) (
-
-    input  logic clk,
-    input  logic rst,
-    input  logic delay_done,
-    input  logic new_val,
-    input  logic[1:0] mode,
-    input  logic[7:0] mem_byte,
-    output logic[ADDR_WIDTH-1:0] addr,
-    output logic[7:0] data_stream,
-    output logic read_en,
-    output logic [7:0] src_pos, dst_pos,
-    output logic frame_done
-);
-
-
-parameter idle                  = 2'b00;
-parameter start                 = 2'b01;
-parameter done                  = 2'b10;
-parameter logic [1:0] mac_debug = 2'b00;
-logic [ADDR_WIDTH-1:0] start_addr;
-logic[1:0] state;
-logic[8:0] frame_counter; // Zero-based index of the byte being sent
-assign frame_done = (state == done);
-
-// Each field has two pages. Bit 7 selects the second page if the label
-// leaves fewer than 72 columns for the twelve hexadecimal digits.
-wire [6:0] col = frame_counter[6:0];
-wire [7:0] after_label = col >= 54 ? 8'd128 : (col / 6 + 1) * 6;
-
-// Select the base address without driving the running address twice.
-always_comb begin
-    unique case(mode)
-        mac_debug: start_addr = '0;
-        default:   start_addr = '0;
-    endcase
-end
-
-always_ff@(posedge clk) begin
-    if(rst) begin
-        src_pos <= 0;
-        dst_pos <= 0;
-        addr <= start_addr;
-        state <= idle;
-        read_en <= 1'b0;
-        frame_counter <= '0;
-    end
-    else
-    case(state)
-        idle: begin
-            if(delay_done) state <= start;
-        end
-        start: begin
-            data_stream <= mem_byte;
-            read_en     <= 1'b1;
-            if(new_val) begin
-                // Each page is 128 columns. Round the last lit column of
-                // each label up to the next six-column character boundary.
-                if (mode == mac_debug && data_stream != 0) begin
-                    case (frame_counter[8:7])
-                        2'd0: src_pos <= after_label;
-                        2'd2: dst_pos <= after_label;
-                        default: ;
-                    endcase
-                end
-                if(frame_counter == 9'd511) begin
-                    read_en <= 1'b0;
-                    state <= done;
-                end
-                else begin
-                    addr <= addr + 1'b1;
-                    frame_counter <= frame_counter + 1'b1;
-                end
-            end
-        end
-
-        done: begin
-            read_en <= 1'b0;
-        end
-    endcase
-end
-
-endmodule
-
 module oled_ram #(
-    parameter int ADDR_WIDTH = 9,
-    parameter INIT_FILE = ""
+    parameter INIT_FILE = "mac_debug.mem"
 ) (
-    input  logic clk,
-    input  logic rst,
-    input  logic delay_done,
-    input  logic new_val,
-    input  logic [1:0] mode,
-    input  logic wr_en,
-    input  logic [ADDR_WIDTH-1:0] wr_addr,
-    input  logic [7:0] wr_data,
-    output logic [7:0] data_stream,
-    output logic read_en,
-    output logic [7:0] src_pos, dst_pos,
-    output logic frame_done
+    input wire clk, rst, start, byte_done,
+    output wire frame_start, frame_dc, frame_shown,
+    output wire [7:0] frame_data,
+    output logic [7:0] src_pos, dst_pos
 );
-    logic [ADDR_WIDTH-1:0] addr;
-    logic [7:0] mem_byte;
+    typedef enum logic [2:0] {WAIT_INIT, WINDOW, LOAD, SEND, WAIT_RAM, WAIT_READER, SHOW, DONE} state_t;
+    state_t state;
+    localparam logic [63:0] commands = 64'h20_00_21_00_7F_22_00_03;
+    logic [2:0] command_index;
+    logic [8:0] addr;
+    wire [7:0] mem_byte;
+    logic [7:0] data_stream;
 
-    bram #(.ADDR_WIDTH(ADDR_WIDTH), .DATA_WIDTH(8), .INIT_FILE(INIT_FILE)) frame_buffer(
-        .clk, .wr_en, .wr_addr, .wr_data,
+    wire [6:0] col = addr[6:0];
+    wire [7:0] after_label = col >= 54 ? 8'd128 : (col / 6 + 1) * 6;
+
+    bram #(.ADDR_WIDTH(9), .DATA_WIDTH(8), .INIT_FILE(INIT_FILE)) frame_buffer(
+        .clk, .wr_en(1'b0), .wr_addr(9'd0), .wr_data(8'd0),
         .rd_addr(addr), .rd_data(mem_byte)
     );
 
-    load_frame #(.ADDR_WIDTH(ADDR_WIDTH)) reader(
-        .clk, .rst, .delay_done, .new_val, .mode, .mem_byte, .addr, .data_stream, .read_en, .src_pos, .dst_pos, .frame_done
-    );
+    assign frame_start = state == WINDOW || state == SEND || state == SHOW;
+    assign frame_dc = state == SEND;
+    assign frame_data = state == WINDOW ? commands[63 - 8*command_index -: 8] :
+                        state == SEND ? data_stream : 8'hA4;
+    assign frame_shown = state == SHOW && byte_done;
+
+    always_ff @(posedge clk) begin
+        data_stream <= mem_byte;
+        if (rst) begin
+            state <= WAIT_INIT;
+            command_index <= 0;
+            addr <= 0;
+            src_pos <= 0;
+            dst_pos <= 0;
+        end else case (state)
+            WAIT_INIT: if (start) state <= WINDOW;
+            WINDOW: if (byte_done) begin
+                if (command_index == 7) state <= LOAD;
+                else command_index <= command_index + 1'b1;
+            end
+            LOAD: state <= SEND;
+            SEND: if (byte_done) begin
+                if (data_stream != 0) begin
+                    case (addr[8:7])
+                        0: src_pos <= after_label;
+                        2: dst_pos <= after_label;
+                        default: ;
+                    endcase
+                end
+                if (addr == 511) state <= SHOW;
+                else begin
+                    addr <= addr + 1'b1;
+                    state <= WAIT_RAM;
+                end
+            end
+            WAIT_RAM: state <= WAIT_READER;
+            WAIT_READER: state <= LOAD;
+            SHOW: if (byte_done) state <= DONE;
+            DONE: state <= DONE;
+        endcase
+    end
 endmodule

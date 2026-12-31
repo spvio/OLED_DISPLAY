@@ -9,16 +9,8 @@ module oled_test(
     output wire oled_vdd,
     output wire oled_vbat
 );
-    // Hold synchronous reset through the first 16 clocks after configuration.
-    logic [15:0] startup_reset = 16'hFFFF;
-    always_ff @(posedge clk)
-        startup_reset <= {startup_reset[14:0], 1'b0};
-
-    spi_top controller(
-        .clk(clk), .rst(startup_reset[15]),
-        .pixel_start(1'b0), .pixel_data(8'h00), .pixel_dc(1'b0),
-        .frame_shown(1'b0), .update_start(1'b0), .update_data(8'h00), .update_dc(1'b0), .disp(),
-        .pix_en(), .init_done, .delay_done(), .oled_sclk, .oled_sdin,
-        .oled_dc, .oled_res, .oled_vdd, .oled_vbat
+    display_top #(.ALL_ON(1)) display(
+        .clk, .sw(8'd0), .capture(1'b0), .del(1'b0), .init_done,
+        .oled_sclk, .oled_sdin, .oled_dc, .oled_res, .oled_vdd, .oled_vbat
     );
 endmodule

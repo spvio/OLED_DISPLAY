@@ -20,53 +20,39 @@ switch -- $mode {
     all_on { set top oled_test }
     default { error "Choose capture, frame or all_on for oled_test_mode." }
 }
-set build [file join $root build $top]
+set build [file join $root build ${top}_display_top]
 set project [file join $build $top.xpr]
-if {$mode eq "capture"} {
-    set bridge [file normalize [file join $root .. display]]
-    set mac [file join $root .. PACKET MAC_HANDLER]
-    lappend sources [file join $bridge zedboard_capture.sv] [file join $bridge mac_capture.sv] \
-        [file join $mac io_registers.sv] [file join $mac metadata_registers.sv] \
-        [file join $root vivado oled_frame_test.sv]
-} else {
-    lappend sources [file join $root vivado $top.sv]
-}
+set ram [file join $root oled_ram]
+lappend sources [file join $root vivado $top.sv] [file join $root display_top.sv] \
+    [file join $root display_controller display.controller.sv] \
+    [file join $root REGISTERS io_registers.sv] [file join $root REGISTERS metadata_registers.sv] \
+    [file join $rtl send.sv] [file join $root decoder decoder.sv]
 
-if {$mode ne "all_on"} {
-    set ram [file join $root oled_ram]
-    lappend sources [file join $rtl send.sv] [file join $root decoder decoder.sv]
-    set input_file [file join $ram mem display.mem]
-    if {![file exists $input_file]} {
-        set input_file [file join $ram mem mac_debug]
-    }
-    puts "OLED frame source: $input_file"
-    set fd [open $input_file r]
-    set bytes [regexp -all -inline {\S+} [regsub -all {//[^\n]*} [read $fd] ""]]
-    close $fd
-    # The optional end marker is outside the 512-byte frame.
-    if {[llength $bytes] == 513 && [string equal -nocase [lindex $bytes end] FF]} {
-        set bytes [lrange $bytes 0 511]
-    }
-    if {[llength $bytes] != 512} { error "Expected 512 bytes in $input_file" }
-    foreach byte $bytes {
-        if {![regexp {^[[:xdigit:]]{2}$} $byte]} { error "Invalid byte '$byte' in $input_file" }
-    }
-    file mkdir $build
-    set mem [file join $build mac_debug.mem]
-    set fd [open $mem w]
-    puts $fd [join $bytes \n]
-    close $fd
-    lappend sources [file join $ram bram.sv] [file join $rtl oled_ram.sv] $mem
+set input_file [file join $ram mem display.mem]
+if {![file exists $input_file]} {
+    set input_file [file join $ram mem mac_debug]
 }
+puts "OLED frame source: $input_file"
+set fd [open $input_file r]
+set bytes [regexp -all -inline {\S+} [regsub -all {//[^\n]*} [read $fd] ""]]
+close $fd
+# The optional end marker is outside the 512-byte frame.
+if {[llength $bytes] == 513 && [string equal -nocase [lindex $bytes end] FF]} {
+    set bytes [lrange $bytes 0 511]
+}
+if {[llength $bytes] != 512} { error "Expected 512 bytes in $input_file" }
+foreach byte $bytes {
+    if {![regexp {^[[:xdigit:]]{2}$} $byte]} { error "Invalid byte '$byte' in $input_file" }
+}
+file mkdir $build
+set mem [file join $build mac_debug.mem]
+set fd [open $mem w]
+puts $fd [join $bytes \n]
+close $fd
+lappend sources [file join $ram bram.sv] [file join $rtl oled_ram.sv] $mem
 
 if {[file exists $project]} {
     open_project $project
-    if {$mode eq "frame"} {
-        foreach name {send.sv oled_ram.sv} {
-            set old [get_files -quiet [file join $ram $name]]
-            if {[llength $old]} { remove_files $old }
-        }
-    }
     foreach source $sources {
         if {![llength [get_files -quiet $source]]} {
             add_files -norecurse $source
@@ -81,10 +67,7 @@ if {[file exists $project]} {
 
 if {$mode eq "capture"} {
     if {![llength [get_files -quiet switches.xdc]]} {
-        add_files -fileset constrs_1 -norecurse [file join $bridge switches.xdc]
-    }
-    if {![llength [get_files -quiet pb1_ps.bd]]} {
-        source [file join $bridge pb1_ps.tcl]
+        add_files -fileset constrs_1 -norecurse [file join $root vivado switches.xdc]
     }
     set_property top $top [get_filesets sources_1]
 }
@@ -99,8 +82,7 @@ if {[get_property PROGRESS $impl] ne "100%" || ![file exists $bitfile]} {
 }
 puts "Bitstream: $bitfile"
 if {$mode eq "capture"} {
-    write_hw_platform -fixed -include_bit -force -file [file join $build capture.xsa]
-    puts "Run display/pb1.c on Cortex-A9 #0 with capture.xsa to enable PB1."
+    puts "After LD0 lights, press BTNL (N15) to capture SW7..SW0 or BTNR (R18) to erase one byte."
 } elseif {$mode eq "frame"} {
     puts "Expect LD0 after the frame transfer and the template from $input_file with A at page 0, column 48."
 } else {

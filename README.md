@@ -1,5 +1,13 @@
 # ZedBoard OLED display
 
+## Switch capture and delete
+
+Run `vivado -mode batch -source vivado_oled.tcl -tclargs capture` from this directory. The build writes `build/zedboard_capture_display_top/zedboard_capture.runs/impl_1/zedboard_capture.bit`. The switch and button constraints assume J18 is set to 1.8 V.
+
+After LD0 lights, press BTNL (N15) to capture SW7 through SW0. The first six bytes fill MAC_SRC and the next six fill MAC_DST. Further captures overwrite the oldest bytes. BTNR (R18) erases the most recent byte, including both digits. The next capture reuses that slot. Delete has no effect when empty.
+
+[display_top.sv](display_top.sv) connects the debounced inputs, [display controller](display_controller/display.controller.sv), decoder and SPI controller. The default configuration accepts active-high capture and delete inputs. Use a 100 MHz clock and include the template as `mac_debug.mem` or set the `INIT_FILE` parameter. The Vivado script prepares this file automatically. The `frame` and `all_on` build modes select separate demos.
+
 ## 12/26 — Display test
 
 The initialization sequence lit up the entire OLED on the ZedBoard.
@@ -21,7 +29,7 @@ LINES = [
 
 From the project root, run `python3 oled_ram/generate_frame.py`. The script writes 512 hex bytes to `oled_ram/mem/display.mem`. Each character uses five columns plus one blank column.
 
-For MAC updates, put the source label on page 0 and the destination label on page 2. Leave pages 1 and 3 empty. During frame loading, the reader finds the last nonblank character on each label page. The next twelve hex digits start immediately after that character, or on the following page if the label occupies more than nine characters. Trailing spaces are treated as blank pixels. Each pulse of `next_line` while `init_done && !busy` requests one character. After both fields, the cursor returns to the source. The board test issues just one request for A.
+For MAC updates, put the source label on page 0 and the destination label on page 2. Leave pages 1 and 3 empty. During frame loading, the reader finds the last nonblank character on each label page. The next twelve hex digits start immediately after that character, or on the following page if the label occupies more than nine characters. Trailing spaces are treated as blank pixels. The frame demo draws one A after the source label.
 
 Rebuild the frame test with `source vivado_oled.tcl` in Vivado and program the new bitstream. If you build on Windows and edit in WSL, copy the updated project to Windows first. The Tcl script uses `display.mem` when present and falls back to `oled_ram/mem/mac_debug` otherwise.
 
@@ -49,7 +57,7 @@ The first command is `0xAE` (Display OFF). Read `oled_sdin` on the eight rising 
 
 ## BRAM read timing
 
-When SPI finishes a frame byte, `new_val` pulses and `frame_counter` advances. At 805 ns, the reader requests address `1`. Two system clocks later, at 825 ns, `data_stream` changes from `0x7F` to `0x02`. The first clock is for the BRAM read and the second is for the reader’s output register. This screenshot assumes that we are in the "SEND" state the entire time. But the switch of states is validated on hardware.
+[oled_ram.sv](SPI_CONTROLLER/oled_ram.sv) sends the addressing commands, streams the frame, then issues A4 to show it. After each frame byte, the address advances. The synchronous BRAM and its output register each take one clock. The trace below shows the same latency in the earlier reader.
 
 ![Annotated BRAM waveform showing the frame counter advancing from 0 to 2 as data_stream changes from 7F to 02 to 0C](assets/bram.jpeg)
 
@@ -57,8 +65,6 @@ When SPI finishes a frame byte, `new_val` pulses and `frame_counter` advances. A
 
 - [spi_master.sv](SPI_CONTROLLER/spi_master.sv) loads a byte and sends it MSB first on `oled_sdin`. The internal `shift_en` advances one bit on each falling edge of `oled_sclk`. On the eighth falling edge, `pix_en` signals that the byte is complete.
 
-- [spi_init.sv](SPI_CONTROLLER/spi_init.sv) stores the OLED initialization commands in a byte array. Its finite state machine advances to the next command on `byte_done`. After initialization, [spi_top.sv](SPI_CONTROLLER/spi_top.sv) routes the byte-complete pulse to the pixel sender as `pix_en`.
+- [spi_init.sv](SPI_CONTROLLER/spi_init.sv) stores the OLED initialization commands in a byte array. Its finite state machine advances to the next command on `byte_done`. [spi_top.sv](SPI_CONTROLLER/spi_top.sv) selects the startup, frame or character sender according to its current phase.
 
-- [oled_ram.sv](SPI_CONTROLLER/oled_ram.sv) — The OLED has four pages of 128 bytes each. Each byte represents eight vertical pixels. I chose BRAM over flip-flops so I can store the 512-byte frame and update individual bytes as the debug values change.
-
-
+- [send.sv](SPI_CONTROLLER/send.sv) sends six positioning commands, five font columns and the spacer. The editor waits for the spacer to finish before advancing to the next digit.
