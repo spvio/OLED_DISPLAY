@@ -22,8 +22,8 @@ module active(
     logic [2:0] counter;
     logic [6:0] first_col;
 
-    assign column = c_d ? counter : 3'd0;
-    assign busy = state != idle;
+    assign column      = c_d ? counter : 3'd0;
+    assign busy        = state != idle;
     assign pixel_start = busy;
     assign c_d = state == draw;
 

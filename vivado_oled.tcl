@@ -25,6 +25,7 @@ lappend sources [file join $root vivado $top.sv]
 
 if {$mode eq "frame"} {
     set ram [file join $root oled_ram]
+    lappend sources [file join $ram send.sv] [file join $root decoder decoder.sv]
     set input_file [file join $ram mem display.mem]
     if {![file exists $input_file]} {
         set input_file [file join $ram mem mac_debug]
@@ -51,6 +52,11 @@ if {$mode eq "frame"} {
 
 if {[file exists $project]} {
     open_project $project
+    foreach source $sources {
+        if {![llength [get_files -quiet $source]]} {
+            add_files -norecurse $source
+        }
+    }
 } else {
     create_project $top $build -part xc7z020clg484-1
     add_files -norecurse $sources
@@ -69,7 +75,7 @@ if {[get_property PROGRESS $impl] ne "100%" || ![file exists $bitfile]} {
 }
 puts "In Hardware Manager, program the ZedBoard with $bitfile"
 if {$mode eq "frame"} {
-    puts "Expect LD0 after the frame transfer and the contents of $input_file on the OLED."
+    puts "Expect LD0 after the frame transfer and the template from $input_file with A at page 0, column 48."
 } else {
     puts "Expect LD0 and the entire OLED to light up."
 }
