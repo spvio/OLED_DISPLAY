@@ -1,6 +1,7 @@
-// Pulse next_line while idle after the base frame is displayed to draw one character.
-// x_pos is the first pixel column (0..122). Supply display_byte for column 0 before draw.
-// Advance the source register on c_d && pix_en. Column 5 is an automatic spacer.
+/* Pulse next_line while idle after the base frame is displayed to draw one character.
+ x_pos is the first pixel column (0..122). Supply display_byte for column 0 before draw.
+ Advance the source register on c_d && pix_en. Column 5 is an automatic spacer.
+ */
 module active(
     input  logic       rst,
     input  logic       clk,

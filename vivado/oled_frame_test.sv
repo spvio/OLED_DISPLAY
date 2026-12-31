@@ -27,18 +27,17 @@ module oled_frame_test(
 
     oled_display display(
         .clk, .init_done, .oled_sclk, .oled_sdin, .oled_dc, .oled_res, .oled_vdd, .oled_vbat,
-        .next_line(init_done && !requested), .page(2'd0), .x_pos(7'd48),
+        .next_line(init_done && !requested), .digit_pos(5'd0),
         .display_byte, .column, .busy(), .byte_done
     );
 endmodule
 
 // Pulse next_line when init_done && !busy. Supply column zero first, then
 // advance the source register on byte_done. The sender adds the blank column.
-module oled_display(
+module oled_display #(parameter bit INDEXED = 0) (
+    input wire [4:0] digit_pos, // Optional absolute hex digit index, 0..23
     input wire clk,
     input wire next_line,
-    input wire [1:0] page,
-    input wire [6:0] x_pos,
     input wire [7:0] display_byte,
     output wire [2:0] column,
     output wire busy, byte_done, init_done,
@@ -61,29 +60,43 @@ module oled_display(
     wire [7:0] frame_data = state == WINDOW ? commands[63 - 8*command_index -: 8] :
                             sending ? data_stream : 8'hA4;
 
+    wire [7:0] src_pos, dst_pos;
+    wire frame_shown = state == SHOW && pix_en;
+    // Both automatic and register-addressed updates use the frame's label offsets.
+    logic [4:0] cursor;
+    wire [4:0] digit = INDEXED ? digit_pos : cursor;
+    wire dst = digit >= 12;
+    wire [7:0] base = dst ? dst_pos : src_pos;
+    wire [1:0] page = {dst, base[7]};
+    wire [6:0] x_pos = base[6:0] + (dst ? digit - 12 : digit) * 6;
+    always_ff @(posedge clk) begin
+        if (rst || frame_shown) cursor <= 0;
+        else if (init_done && pix_en && column == 5)
+            cursor <= cursor == 23 ? 0 : cursor + 1'b1;
+    end
+
     wire update_start, update_dc;
     wire [7:0] update_data;
     wire frame_start = state == WINDOW || sending || state == SHOW;
     assign byte_done = init_done && update_dc && pix_en && column < 5;
 
     active sender(
-        .clk, .rst, .next_line(init_done && next_line), .page, .x_pos, .display_byte,
+        .clk, .rst, .next_line(init_done && next_line && digit < 24), .page, .x_pos, .display_byte,
         .pix_en(init_done && pix_en), .o_data(update_data), .y_pos(), .c_d(update_dc),
         .pixel_start(update_start), .column, .busy
     );
 
     spi_top controller(
         .clk, .rst, .delay_done, .init_done(),
-        .pixel_start(init_done ? update_start : frame_start),
-        .pixel_dc(init_done ? update_dc : sending),
-        .pixel_data(init_done ? update_data : frame_data), .pix_en,
+        .pixel_start(frame_start), .pixel_dc(sending), .pixel_data(frame_data), .pix_en,
+        .frame_shown, .update_start, .update_dc, .update_data, .disp(init_done),
         .oled_sclk, .oled_sdin, .oled_dc, .oled_res, .oled_vdd, .oled_vbat
     );
 
     oled_ram #(.INIT_FILE("mac_debug.mem")) frame(
         .clk, .rst, .delay_done, .new_val(sending && pix_en),
         .mode(2'b00), .wr_en(1'b0), .wr_addr(9'd0), .wr_data(8'd0),
-        .data_stream, .read_en, .frame_done
+        .data_stream, .read_en, .src_pos, .dst_pos, .frame_done
     );
 
     always_ff @(posedge clk) begin
@@ -114,5 +127,4 @@ module oled_display(
         end
     end
 
-    assign init_done = (state == UPDATES);
 endmodule

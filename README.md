@@ -21,6 +21,8 @@ LINES = [
 
 From the project root, run `python3 oled_ram/generate_frame.py`. The script writes 512 hex bytes to `oled_ram/mem/display.mem`. Each character uses five columns plus one blank column.
 
+For MAC updates, put the source label on page 0 and the destination label on page 2. Leave pages 1 and 3 empty. During frame loading, the reader finds the last nonblank character on each label page. The next twelve hex digits start immediately after that character, or on the following page if the label occupies more than nine characters. Trailing spaces are treated as blank pixels. Each pulse of `next_line` while `init_done && !busy` requests one character. After both fields, the cursor returns to the source. The board test issues just one request for A.
+
 Rebuild the frame test with `source vivado_oled.tcl` in Vivado and program the new bitstream. If you build on Windows and edit in WSL, copy the updated project to Windows first. The Tcl script uses `display.mem` when present and falls back to `oled_ram/mem/mac_debug` otherwise.
 
 ### Hardware result
@@ -57,6 +59,6 @@ When SPI finishes a frame byte, `new_val` pulses and `frame_counter` advances. A
 
 - [spi_init.sv](SPI_CONTROLLER/spi_init.sv) stores the OLED initialization commands in a byte array. Its finite state machine advances to the next command on `byte_done`. After initialization, [spi_top.sv](SPI_CONTROLLER/spi_top.sv) routes the byte-complete pulse to the pixel sender as `pix_en`.
 
-- [oled_ram.sv](oled_ram/oled_ram.sv) — The OLED has four pages of 128 bytes each. Each byte represents eight vertical pixels. I chose BRAM over flip-flops so I can store the 512-byte frame and update individual bytes as the debug values change.
+- [oled_ram.sv](SPI_CONTROLLER/oled_ram.sv) — The OLED has four pages of 128 bytes each. Each byte represents eight vertical pixels. I chose BRAM over flip-flops so I can store the 512-byte frame and update individual bytes as the debug values change.
 
 
